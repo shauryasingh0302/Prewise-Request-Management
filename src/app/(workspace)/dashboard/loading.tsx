@@ -1,0 +1,1 @@
+export default function Loading() { return <div className="animate-pulse space-y-8"><div className="h-10 w-44 rounded bg-slate-200"/><div className="grid grid-cols-2 gap-4 lg:grid-cols-5">{Array.from({ length: 5 }, (_, i) => <div key={i} className="h-28 rounded-xl bg-white"/>)}</div><div className="h-80 rounded-xl bg-white"/></div>; }
