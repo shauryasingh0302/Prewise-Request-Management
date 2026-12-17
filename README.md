@@ -33,16 +33,27 @@ src/
     types.ts                     Domain types
 ```
 
-## Run locally
+## Setup and run locally
 
-Requires Node.js 20 or newer. In this directory:
+Prerequisites: Node.js 20 or newer and npm. No database, API key, or paid service is required.
+
+From the project directory (`C:\Users\shaur\Desktop\Prewise` on this machine):
 
 ```bash
 npm install
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). For a production build, use `npm run build && npm start`.
+Open [http://localhost:3000](http://localhost:3000), select a demo account on the login page, and sign in. A Creator can save a draft and submit it; sign out and use the Reviewer account to approve or reject it. Request data lives in the running server process and disappears when that process restarts.
+
+For a local production-mode run, stop the dev server and run:
+
+```bash
+npm run build
+npm start
+```
+
+The production build uses `.next-build` and development uses `.next`, so building while a dev server is running does not overwrite its compiled files. Both commands serve port 3000 by default.
 
 Optional `.env.local` settings:
 
@@ -72,7 +83,7 @@ All successful responses use `{ "data": ... }`; errors use `{ "error": { "code":
 | POST | `/api/auth/login` | Public | Sign in with `{email,password}`; set session cookie |
 | POST | `/api/auth/logout` | Any | Clear cookie |
 | GET | `/api/auth/me` | Signed in | Current user |
-| GET | `/api/requests` | Signed in | Creator: owned requests; Reviewer: non-draft requests |
+| GET | `/api/requests` | Signed in | Creator: owned requests; Reviewer: requests that were submitted |
 | POST | `/api/requests` | Creator | Create draft with `{title,description}` (201) |
 | GET | `/api/requests/:id` | Owner or Reviewer (if submitted) | Request details |
 | POST | `/api/requests/:id/submit` | Owner Creator | Draft → Submitted |
@@ -97,6 +108,23 @@ npm run build
 
 Tests cover validation, creation, draft submission, approval, rejection, cancellation, invalid transitions, wrong-role actions, ownership isolation, reviewer queue filtering, credential rejection, and cookie tampering.
 
+## Design decisions
+
+| Decision | Reason and tradeoff |
+| --- | --- |
+| One transition table in `workflow.ts` | Every status change follows the same role and source-status rules; unsupported transitions return a 409 error. |
+| Service layer between API and storage | Route handlers parse requests and translate errors, while services enforce ownership and workflow rules. |
+| Process-local `Map` | Meets the assignment's no-infrastructure requirement and makes setup immediate. It has no persistence or cross-process consistency. |
+| Signed, expiring HTTP-only cookie | The server resolves the user and role without trusting client-supplied role fields. The local secret is shared across separately bundled routes via a gitignored file. |
+| Strict Zod schemas and structured errors | Unknown creation/login fields are rejected, and clients receive consistent codes, messages, and validation details. |
+| Server-rendered pages with client interactions | Initial lists and details load with server access checks; client components handle filters, forms, actions, and notifications. UTC date formatting prevents hydration differences. |
+| Entire request row opens details | The row supports pointer clicks and Enter/Space keyboard activation; the arrow indicates the destination. |
+
 ## Assumptions and limitations
 
-Storage is a process-local Map and resets when the server restarts. Multiple server instances or serverless workers do not share data; use a persistent database with transactional state changes for deployment. The two demo users are fixed and there is no registration, password reset, audit log, or configurable permissions. Session signing is suitable for this local assignment, but the demo passwords are intentionally published here. For production, use a real identity provider, persistent sessions, CSRF strategy appropriate to the deployment, and rate limiting. The repository is local; publishing to a public GitHub repository requires a remote and is outside this local deliverable.
+- A request starts as Draft. The PRD does not define draft editing, so request details are immutable after creation. Rejected requests may be cancelled because the PRD allows cancellation before approval. Approved and Cancelled requests are terminal.
+- Reviewers see only requests submitted at least once. Creators see only their own requests. A non-owned or never-submitted request returns 404 to avoid revealing it.
+- Storage is a process-local `Map` and resets on restart. Multiple server instances or serverless workers do not share data; use a persistent database and transactional state changes for deployment.
+- The two demo users are fixed. There is no registration, password reset, audit log, or configurable permissions. Demo passwords are published for evaluation; change them before exposing a deployment.
+- For a real production deployment, use an identity provider, persistent storage and sessions, a deployment-specific CSRF strategy, and rate limiting. Supply the same `SESSION_SECRET` to all instances. The local secret file requires a writable project directory when no environment secret is provided.
+- Publishing to a public GitHub repository requires a remote; this directory contains the local implementation.
