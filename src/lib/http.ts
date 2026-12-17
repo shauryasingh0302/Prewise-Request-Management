@@ -29,7 +29,15 @@ export async function validateNoPayload(request: NextRequest) {
 }
 export function checkOrigin(request: NextRequest) {
   const origin = request.headers.get('origin');
-  if (origin && origin !== request.nextUrl.origin) throw new AppError(403, 'FORBIDDEN_ORIGIN', 'Cross-origin mutation denied.');
+  if (!origin) return;
+  const host = request.headers.get('host') ?? request.nextUrl.host;
+  const protocol = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim() ?? request.nextUrl.protocol.slice(0, -1);
+  const allowed = [`${protocol}://${host}`, request.nextUrl.origin, process.env.RENDER_EXTERNAL_URL, process.env.APP_ORIGIN];
+  if (!allowed.includes(origin)) throw new AppError(403, 'FORBIDDEN_ORIGIN', 'Cross-origin mutation denied.');
+}
+export function isSecureRequest(request: NextRequest) {
+  const protocol = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim();
+  return protocol ? protocol === 'https' : request.nextUrl.protocol === 'https:' || !!process.env.RENDER_EXTERNAL_URL;
 }
 export function handle<T extends unknown[]>(fn: (...args: T) => Promise<NextResponse>) {
   return async (...args: T) => { try { return await fn(...args); } catch (error) { return failure(error); } };

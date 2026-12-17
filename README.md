@@ -55,6 +55,23 @@ npm start
 
 The production build uses `.next-build` and development uses `.next`, so building while a dev server is running does not overwrite its compiled files. Both commands serve port 3000 by default.
 
+### Deploy on Render
+
+Create a **Web Service** (this app has server-rendered pages and API routes). In the service's **Settings**, use:
+
+| Setting | Value |
+| --- | --- |
+| Build Command | `npm ci && npm run build` (`.npmrc` includes build-time dev dependencies) |
+| Start Command | `npm start` |
+| Environment variable `NODE_ENV` | `production` |
+| Environment variable `SESSION_SECRET` | A long random secret shared by all instances |
+
+Render supplies `RENDER_EXTERNAL_URL` automatically. The API accepts that exact public origin for state-changing requests even though the app receives internal HTTP from Render's proxy. For a custom domain, set `APP_ORIGIN` to its exact origin (for example, `https://requests.example.com`). Session cookies use the forwarded HTTPS protocol.
+
+Render supplies `PORT`; `npm start` runs the built Next.js server on `0.0.0.0` and uses that port. Do not use `npm run dev` as the Start Command: development mode compiles requests at runtime and can exceed a small instance's memory limit. Save the settings and deploy the latest commit from the connected branch. Check the runtime logs for `next start` and `Ready` before opening the service URL.
+
+The process-local request store resets on redeploy, restart, or instance replacement. This assignment's storage choice is suitable for a demo, not durable hosting.
+
 Optional `.env.local` settings:
 
 ```text
@@ -95,7 +112,7 @@ Missing/invalid payloads return 400, unauthenticated access 401, wrong role 403,
 
 ## Workflow and security
 
-`validateTransition` contains one transition table. Service operations enforce role and ownership before applying it. Creator reads of someone else's request return 404 to avoid exposing its existence. The server derives identity and role exclusively from a signed, expiring HTTP-only, SameSite=Strict cookie. State-changing routes reject a mismatched Origin when supplied. Creation and login payloads use strict Zod schemas; whitespace is trimmed; title is required and limited to 120 characters, and description is required and limited to 5000 characters. The PRD says cancellation is allowed as long as a request is not Approved, so Rejected can also be cancelled. Approved and Cancelled are terminal states. Requests never submitted are hidden from reviewers, even by ID.
+`validateTransition` contains one transition table. Service operations enforce role and ownership before applying it. Creator reads of someone else's request return 404 to avoid exposing its existence. The server derives identity and role exclusively from a signed, expiring HTTP-only, SameSite=Strict cookie. State-changing routes reject an Origin that differs from the request host or a configured public origin. Creation and login payloads use strict Zod schemas; whitespace is trimmed; title is required and limited to 120 characters, and description is required and limited to 5000 characters. The PRD says cancellation is allowed as long as a request is not Approved, so Rejected can also be cancelled. Approved and Cancelled are terminal states. Requests never submitted are hidden from reviewers, even by ID.
 
 ## Verification
 
